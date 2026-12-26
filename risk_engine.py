@@ -5,6 +5,10 @@ import pandas as pd
 import yfinance as yf
 
 JOURS_DE_BOURSE = 252
+SCENARIOS = {
+    "Krach Covid (fév.-mars 2020)": ("2020-02-19", "2020-03-18"),
+    "Hausse des taux (janv.-sept. 2022)": ("2022-01-03", "2022-09-30"),
+}
 
 
 def telecharger_prix(tickers, debut):
@@ -61,3 +65,33 @@ def performance_periode(rendements, debut, fin):
     """Performance composée entre deux dates : sert aux stress tests historiques."""
     periode = rendements.loc[debut:fin]
     return (1 + periode).prod() - 1
+
+def rendement_annualise(rendements):
+    """CAGR : (1 + perf totale)^(1 / nb d'années) - 1, avec la durée réelle en années."""
+    nb_annees = (rendements.index[-1] - rendements.index[0]).days / 365.25
+    croissance = (1 + rendements).prod()
+    return croissance ** (1 / nb_annees) - 1
+
+
+def resume_portefeuille(rendements, portefeuille, rendements_marche):
+    """Toutes les métriques clés d'un portefeuille, rassemblées dans un dictionnaire."""
+    serie = rendement_portefeuille(rendements, portefeuille)
+    return {
+        "Performance totale": (1 + serie).prod() - 1,
+        "Rendement annualisé": rendement_annualise(serie),
+        "Volatilité annualisée": volatilite_par_covariance(rendements, portefeuille),
+        "Drawdown maximal": serie_drawdown(serie).min(),
+        "Bêta vs indice": serie.cov(rendements_marche) / rendements_marche.var(),
+    }
+
+
+def stress_tests(serie_portefeuille, rendements_marche):
+    """Performance du portefeuille et de l'indice sur chaque scénario de crise."""
+    resultats = []
+    for nom, (debut, fin) in SCENARIOS.items():
+        resultats.append({
+            "Scénario": nom,
+            "Portefeuille": performance_periode(serie_portefeuille, debut, fin),
+            "Indice": performance_periode(rendements_marche, debut, fin),
+        })
+    return pd.DataFrame(resultats)
