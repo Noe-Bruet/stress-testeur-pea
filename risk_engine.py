@@ -12,9 +12,16 @@ SCENARIOS = {
 
 
 def telecharger_prix(tickers, debut):
-    """Télécharge les cours de clôture ajustés et garde les dates communes."""
+    """Télécharge les cours de clôture ajustés et vérifie que chaque ticker a des données."""
     donnees = yf.download(tickers, start=debut, auto_adjust=True, progress=False)
-    return donnees["Close"][tickers].dropna()
+    prix = donnees["Close"]
+    tickers_manquants = []
+    for ticker in tickers:
+        if ticker not in prix.columns or prix[ticker].isna().all():
+            tickers_manquants.append(ticker)
+    if len(tickers_manquants) > 0:
+        raise ValueError(f"Aucune donnée trouvée pour : {', '.join(tickers_manquants)}")
+    return prix[tickers].dropna()
 
 
 def calculer_rendements(prix):
@@ -63,6 +70,8 @@ def calculer_betas(rendements, rendements_marche):
 
 def performance_periode(rendements, debut, fin):
     """Performance composée entre deux dates : sert aux stress tests historiques."""
+    if rendements.index[0] > pd.Timestamp(debut):
+        return float("nan")
     periode = rendements.loc[debut:fin]
     return (1 + periode).prod() - 1
 
