@@ -1,3 +1,5 @@
+from datetime import date
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -11,9 +13,7 @@ st.caption(
     "et ne constitue en aucun cas un conseil en investissement."
 )
 
-portefeuille = {"CW8.PA": 0.50, "MC.PA": 0.20, "AI.PA": 0.15, "OR.PA": 0.15}
 indice = "^FCHI"
-date_debut = "2020-01-01"
 
 
 @st.cache_data
@@ -21,6 +21,20 @@ def charger_donnees(tickers, indice, debut):
     prix = risk_engine.telecharger_prix(tickers + [indice], debut)
     rendements = risk_engine.calculer_rendements(prix)
     return rendements[tickers], rendements[indice]
+
+
+def lire_portefeuille(tableau):
+    """Transforme le tableau saisi en dictionnaire {ticker: poids entre 0 et 1}."""
+    portefeuille = {}
+    for _, ligne in tableau.iterrows():
+        if pd.isna(ligne["Ticker"]) or pd.isna(ligne["Poids (%)"]):
+            continue
+        ticker = str(ligne["Ticker"]).strip().upper()
+        poids = ligne["Poids (%)"] / 100
+        if ticker == "" or poids == 0:
+            continue
+        portefeuille[ticker] = portefeuille.get(ticker, 0) + poids
+    return portefeuille
 
 
 def formater_valeur(nom, valeur):
@@ -36,8 +50,51 @@ def formater_ecart(nom, ecart):
 
 
 # ---------------------------------------------------------------------------
-# Barre latérale : ajout d'une ligne
+# Barre latérale : saisie du portefeuille
 # ---------------------------------------------------------------------------
+st.sidebar.header("Ton portefeuille")
+st.sidebar.caption("Saisis tes lignes (tickers Yahoo Finance) et leurs poids. Le total doit faire 100 %.")
+
+portefeuille_exemple = pd.DataFrame({
+    "Ticker": ["CW8.PA", "MC.PA", "AI.PA", "OR.PA"],
+    "Poids (%)": [50, 20, 15, 15],
+})
+tableau_saisi = st.sidebar.data_editor(
+    portefeuille_exemple,
+    num_rows="dynamic",
+    hide_index=True,
+    column_config={
+        "Ticker": st.column_config.TextColumn("Ticker"),
+        "Poids (%)": st.column_config.NumberColumn("Poids (%)", min_value=0, max_value=100, step=1),
+    },
+)
+
+date_debut = st.sidebar.date_input(
+    "Début de l'analyse",
+    value=date(2020, 1, 1),
+    min_value=date(2005, 1, 1),
+    max_value=date.today(),
+    format="DD/MM/YYYY",
+)
+
+portefeuille = lire_portefeuille(tableau_saisi)
+total_initial = sum(portefeuille.values())
+
+if len(portefeuille) == 0:
+    st.info("Saisis au moins une ligne dans le tableau de gauche pour lancer l'analyse.")
+    st.stop()
+
+if abs(total_initial - 1) > 0.0001:
+    st.error(
+        f"Les poids de ton portefeuille totalisent {total_initial:.0%}. "
+        "Ajuste-les dans le tableau de gauche pour qu'ils fassent 100 %."
+    )
+    st.stop()
+
+# ---------------------------------------------------------------------------
+# Barre latérale : ajout d'une ligne pour le What-If
+# ---------------------------------------------------------------------------
+st.sidebar.divider()
 st.sidebar.header("Mode What-If")
 st.sidebar.caption(
     "Modifie les poids pour simuler une autre allocation. "
@@ -59,13 +116,9 @@ if nouveau_ticker != "" and nouveau_ticker not in tickers_simulation:
 # ---------------------------------------------------------------------------
 try:
     rendements, rendements_marche = charger_donnees(tickers_simulation, indice, date_debut)
-except ValueError:
-    st.sidebar.error(
-        f"Aucune donnée trouvée pour « {nouveau_ticker} ». "
-        "Vérifie le ticker sur Yahoo Finance (ex. SU.PA pour Schneider Electric)."
-    )
-    tickers_simulation = list(tickers)
-    rendements, rendements_marche = charger_donnees(tickers_simulation, indice, date_debut)
+except ValueError as erreur:
+    st.error(f"{erreur}. Vérifie l'orthographe du ticker sur Yahoo Finance (ex. SU.PA pour Schneider Electric).")
+    st.stop()
 
 st.caption(
     f"Période analysée : du {rendements.index[0]:%d/%m/%Y} au {rendements.index[-1]:%d/%m/%Y} "
@@ -120,7 +173,7 @@ for ticker in tickers_simulation:
     nouveau_portefeuille[ticker] = poids_pct / 100
 
 total = sum(nouveau_portefeuille.values())
-st.sidebar.metric("Total des poids", f"{total:.0%}")
+st.sidebar.metric("Total des poids simulés", f"{total:.0%}")
 
 # ---------------------------------------------------------------------------
 # Simulation What-If
@@ -129,7 +182,7 @@ st.divider()
 st.header("Simulation What-If : avant / après")
 
 if abs(total - 1) > 0.0001:
-    st.warning("Le total des poids doit être égal à 100 % pour lancer la simulation.")
+    st.warning("Le total des poids simulés doit être égal à 100 % pour lancer la simulation.")
 else:
     resume_apres = risk_engine.resume_portefeuille(rendements, nouveau_portefeuille, rendements_marche)
     serie_apres = risk_engine.rendement_portefeuille(rendements, nouveau_portefeuille)
