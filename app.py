@@ -16,7 +16,7 @@ st.caption(
 indice = "^FCHI"
 
 
-@st.cache_data
+@st.cache_data(ttl="12h")
 def charger_donnees(tickers, indice, debut):
     prix = risk_engine.telecharger_prix(tickers + [indice], debut)
     rendements = risk_engine.calculer_rendements(prix)
