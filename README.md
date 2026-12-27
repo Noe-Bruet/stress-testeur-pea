@@ -62,7 +62,3 @@ risk_engine.py      Moteur de calcul (aucun affichage)
 requirements.txt    Dépendances et versions
 apprentissage/      Scripts des étapes d'apprentissage
 ```
-
-## Auteur
-
-Noé Bruet, étudiant en L1 Sciences des Organisations à l'Université Paris Dauphine-PSL.
