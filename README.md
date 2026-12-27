@@ -4,7 +4,7 @@ Application web d'analyse de risque d'un portefeuille d'actions et d'ETF de type
 
 **Application en ligne** : https://stress-testeur-pea.streamlit.app
 
-![Aperçu de l'application](Apercu.PNG)
+![Aperçu de l'application](captures/apercu.png)
 
 > Outil pédagogique. Il décrit des données passées et ne constitue en aucun cas un conseil en investissement.
 
